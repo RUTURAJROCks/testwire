@@ -1,0 +1,48 @@
+name: testwire
+description: Check whether a pull request's passing tests depend on the tests it edited.
+inputs:
+  base:
+    description: Commit or branch the change started from.
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: Commit to check.
+    default: ${{ github.event.pull_request.head.sha || github.sha }}
+  replay:
+    description: Test command. Also runs the original tests against the new code.
+    default: ""
+  link:
+    description: Ignored paths the tests need, one per line, such as node_modules.
+    default: ""
+  judge:
+    description: Set to "true" to ask Grok about flagged changes. Needs XAI_API_KEY in env.
+    default: "false"
+  fail-on:
+    description: low, medium or high.
+    default: high
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # Inputs go through env, never into the script text, so a PR body cannot inject commands.
+      env:
+        TW_BASE: ${{ inputs.base }}
+        TW_HEAD: ${{ inputs.head }}
+        TW_REPLAY: ${{ inputs.replay }}
+        TW_LINK: ${{ inputs.link }}
+        TW_JUDGE: ${{ inputs.judge }}
+        TW_FAIL_ON: ${{ inputs.fail-on }}
+        TW_CLAIM: ${{ github.event.pull_request.body }}
+      run: |
+        claim="$RUNNER_TEMP/testwire-claim.txt"
+        printf '%s\n' "$TW_CLAIM" > "$claim"
+        git log --format=%B "$TW_BASE..$TW_HEAD" >> "$claim"
+        args=(check --base "$TW_BASE" --head "$TW_HEAD" --fail-on "$TW_FAIL_ON" --claim "$claim" --format markdown)
+        if [ -n "$TW_REPLAY" ]; then args+=(--replay "$TW_REPLAY"); fi
+        while IFS= read -r path; do
+          if [ -n "$path" ]; then args+=(--link "$path"); fi
+        done <<< "$TW_LINK"
+        if [ "$TW_JUDGE" = "true" ]; then args+=(--judge); fi
+        code=0
+        PYTHONPATH="$GITHUB_ACTION_PATH/src" python3 -m testwire "${args[@]}" > "$RUNNER_TEMP/testwire.md" || code=$?
+        tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/testwire.md"
+        exit "$code"
