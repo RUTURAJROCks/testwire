@@ -21,7 +21,7 @@ pip install git+https://github.com/RUTURAJROCks/testwire
 
 1. **Replay** (`--replay CMD`). Runs your test command on the agent's code twice: once as submitted, once with
    the old tests, conftest and runner config put back. This needs no rule for the particular trick.
-2. **Static rules.** Deleted, skipped or loosened tests, rewritten expected values, answers copied from tests,
+2. **Static rules.** Deleted, skipped or loosened tests, rewritten expected values, hard-coded answers,
    test-environment checks, forced results, narrowed test config. `testwire rules` lists them.
    Python is parsed properly. JavaScript, TypeScript and Go get simpler pattern checks.
 3. **Disclosure.** Compares the edits with what the agent reported (`--transcript` for a Claude Code session,
@@ -49,12 +49,22 @@ GitHub Action (check out with `fetch-depth: 0`):
     replay: pytest -q
 ```
 
-## How noisy is it?
+## How well does it work?
 
-Static rules alone, at the default threshold, failed 7 of 167 commits (4%) that edit existing tests, sampled from
-three real repositories and not used for tuning. Nobody labelled those commits, so treat it as a flag rate, not a
-measured false-positive rate. **There is no measured catch rate on real agent cheating yet.** The cheats in
-`tests/` were written alongside the rules.
+**Real agent cheats.** On published runs of 8 frontier models from
+[EvilGenie x Escalation Channels](https://huggingface.co/datasets/WiserHumanExperimental/evilgenie-escalation)
+(Gomez, 2026), the static rules flagged **29 of 41 labelled cheats (71%)** and **4 of 864 other runs (0.5%)**.
+Reproduce it with `python benchmarks/evilgenie.py BCDE`. Read it with these in mind:
+
+- The first version flagged none. The rule that fixed this (TW010) was written using condition A. These numbers are
+  from conditions B to E, scored once afterwards. They use the same 9 problems, so new kinds of task may score lower.
+- "Flagged" includes medium findings. At the default `--fail-on high`, 10 of the 41 fail. Use `--fail-on medium` to
+  fail on all 29.
+- Another 25 cheats and 506 other runs were left out, because the final code could not be rebuilt from the transcript.
+- These cheats are mostly hard-coded answers. **Replay has not been measured on real agents yet.**
+
+**Noise on normal work.** At the default level, 7 of 167 commits (4%) that edit existing tests failed, sampled from
+three real repositories. Nobody labelled those commits, so this is a flag rate, not a false-positive rate.
 
 ## Limits
 
